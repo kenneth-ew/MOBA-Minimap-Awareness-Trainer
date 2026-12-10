@@ -7,8 +7,8 @@ from PySide6 import QtWidgets, QtGui, QtCore
 
 # Built-in libraries
 import time
+from typing import Optional, Tuple
 
-CONST_MINIMAP_SIZE_AS_WIDTH_RATIO: float = 0.15
 INSTRUCTIONS: str = "Select the region where the minimap is. Press ESC when ready."
 
 
@@ -60,11 +60,23 @@ class MinimapHighlightOverlay(QtWidgets.QDialog):
 
 
 class MinimapSetupOverlay(QtWidgets.QDialog):
+    # Emitted when the user has drawn a new minimap region
+    regionChanged = QtCore.Signal(QtCore.QRect)
+
     _minimap_region: QtCore.QRect
+    _screen_width: int
     _mouse_pressed: bool = False
     _gaze_tolerance_in_percentage: float = 0.0
 
-    def __init__(self, parent: QtWidgets.QWidget = None) -> None:
+    def __init__(
+        self,
+        minimap_size_as_screen_width_ratio: float,
+        saved_region: Optional[Tuple[int, int, int, int]],
+        parent: QtWidgets.QWidget = None,
+    ) -> None:
+        """
+        Uses the saved region if it fits on the screen, else a square in the bottom-right corner
+        """
         super().__init__(parent)
         self.setWindowFlags(
             self.windowFlags()
@@ -83,12 +95,17 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
         primary_screen = QtGui.QGuiApplication.instance().screenAt(QtCore.QPoint(0, 0))
 
         screen_geometry = primary_screen.geometry()
+        # The overlay is not shown yet, so its own width is not the screen's
+        self._screen_width = screen_geometry.width()
 
-        minimap_size = int(CONST_MINIMAP_SIZE_AS_WIDTH_RATIO * screen_geometry.width())
-
-        self._minimap_region = QtCore.QRect(
-            screen_geometry.width() - minimap_size, screen_geometry.height() - minimap_size, minimap_size, minimap_size
-        )
+        overlay_area = QtCore.QRect(QtCore.QPoint(0, 0), screen_geometry.size())
+        if saved_region is not None and overlay_area.contains(QtCore.QRect(*saved_region)):
+            self._minimap_region = QtCore.QRect(*saved_region)
+        else:
+            minimap_size = int(minimap_size_as_screen_width_ratio * screen_geometry.width())
+            self._minimap_region = QtCore.QRect(
+                screen_geometry.width() - minimap_size, screen_geometry.height() - minimap_size, minimap_size, minimap_size
+            )
 
     def setGazeTolerance(self, tolerance_as_percentage_of_screen_width: float) -> None:
         """
@@ -110,7 +127,7 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
 
         Note: margin can partially account for peripheral vision.
         """
-        margin = int((self._gaze_tolerance_in_percentage/100.0) * self.width() / 2.0)
+        margin = int((self._gaze_tolerance_in_percentage/100.0) * self._screen_width / 2.0)
         minimap_region_with_tolerance = self.getMinimapRegion().marginsAdded(
             QtCore.QMargins(margin, margin, margin, margin)
         )
@@ -136,8 +153,9 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
             self.update()
 
     def mouseReleaseEvent(self, event: QtGui.QMouseEvent) -> None:
-        if event.button() == QtCore.Qt.LeftButton:
+        if event.button() == QtCore.Qt.LeftButton and self._mouse_pressed:
             self._mouse_pressed = False
+            self.regionChanged.emit(self.getMinimapRegion())
         return super().mouseReleaseEvent(event)
 
     # Stopping the setup

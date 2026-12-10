@@ -45,14 +45,17 @@ running the following in your command line.
 
      conda create --name minimap_env
      conda activate minimap_env
-     conda install python=3.6 pyinstaller -y
+     conda install python=3.13 pyinstaller -y
      pip install PySide6
 
 ## Requirements
 
-You need to download the Eyeware Beam SDK from the same [website](https://beam.eyeware.tech/developers/)
-and further configure your PYTHONPATH as explained in the [documentation](https://docs.beam.eyeware.tech/getting_started.html).
-Alternative, you can unzip the folder and copy the contents of API/python on the root of this repo.
+You need the Beam Eye Tracker app (2.6.3 or newer) and the Beam Eye Tracker SDK 2.x, both from the same
+[website](https://beam.eyeware.tech/developers/). The SDK's Python bindings support Python 3.8 to 3.14.
+
+Unzip the SDK into `third_party/` (ignored by git), so that this folder exists:
+
+     third_party/beam_eye_tracker_sdk-2.3.0/python/package/eyeware
 
 (_**Note**: access to the Eyeware Beam API is a paid feature_)
 
@@ -61,13 +64,37 @@ Alternative, you can unzip the folder and copy the contents of API/python on the
 To run from the source, in a command line run:
 
      conda activate minimap_env
+     set PYTHONPATH=third_party\beam_eye_tracker_sdk-2.3.0\python\package
      python minimap_trainer.py
+
+`PYTHONPATH` is set for this command line only, so the SDK stays out of your global environment.
 
 ## Create an executable
 
 To create an executable, simply run:
 
-     pyinstaller minimap_trainer.py --noconfirm --noconsole --add-data="alarm.mp3;."
+     pyinstaller minimap_trainer.py --noconfirm --noconsole --paths="third_party/beam_eye_tracker_sdk-2.3.0/python/package" --add-data="alarm.mp3;."
+
+## Settings
+
+The app saves the settings to `settings.json`, next to `minimap_trainer.py` (or next to `alarm.mp3` in a
+build), shortly after each change. The file is created on first launch and can be edited while the app is
+closed.
+
+If the file has a mistake, the app keeps every setting it can still read, uses the default for the others,
+rewrites the file and lists what it repaired. Out of range numbers are clamped to the nearest limit.
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `minimap_size_as_screen_width_ratio` | Size of the default minimap box, as a ratio of the screen width (0.01 to 1) | `0.15` |
+| `minimap_region` | Minimap box drawn by the user, `[x, y, width, height]` in pixels, or `null` for the default box | `null` |
+| `alarm_timeout_seconds` | Time without looking at the minimap before the alarm goes off (0.5 to 60) | `3.0` |
+| `visual_alarm_enabled` | Whether the minimap flashes red when the alarm goes off | `true` |
+| `gaze_tolerance_percent` | Extra margin around the minimap, as a percentage of the screen width (0 to 100) | `10.0` |
+| `volume_percent` | Alarm volume (0 to 99) | `50` |
+| `audio_output` | Name of the audio device for the alarm, or `""` for the system default | `""` |
+
+The defaults are in `settings.py`.
 
 ### Credits
 
