@@ -7,7 +7,7 @@ import json
 import math
 import os
 import re
-from typing import Any, Callable, Dict, List, NamedTuple, Tuple
+from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
 
 # Ranges accepted for each setting, shared with the user interface
 MINIMAP_SIZE_RATIO_RANGE: Tuple[float, float] = (0.01, 1.0)
@@ -15,13 +15,16 @@ ALARM_TIMEOUT_SECONDS_RANGE: Tuple[float, float] = (0.5, 60.0)
 GAZE_TOLERANCE_PERCENT_RANGE: Tuple[float, float] = (0.0, 100.0)
 VOLUME_PERCENT_RANGE: Tuple[int, int] = (0, 99)
 
+Region = Tuple[int, int, int, int]  # x, y, width, height in pixels of the minimap setup overlay
+
 
 class Settings(NamedTuple):
     """
     User settings. The values below are the defaults, used for any setting the file does not provide
     """
-    # Size of the minimap box at launch
+    # Size of the default minimap box, used while the user has not drawn one
     minimap_size_as_screen_width_ratio: float = 0.15
+    minimap_region: Optional[Region] = None
     alarm_timeout_seconds: float = 3.0
     visual_alarm_enabled: bool = True
     gaze_tolerance_percent: float = 10.0
@@ -56,8 +59,23 @@ def _text(value: Any) -> str:
     return value
 
 
+def _region(value: Any) -> Optional[Region]:
+    if value is None:
+        return None
+    if (
+        not isinstance(value, list)
+        or len(value) != 4
+        or any(isinstance(item, bool) or not isinstance(item, int) for item in value)
+        or value[2] <= 0
+        or value[3] <= 0
+    ):
+        raise ValueError("must be null or [x, y, width, height] in whole pixels, with a positive size")
+    return tuple(value)
+
+
 _PARSERS: Dict[str, Callable[[Any], Any]] = {
     "minimap_size_as_screen_width_ratio": _number(MINIMAP_SIZE_RATIO_RANGE),
+    "minimap_region": _region,
     "alarm_timeout_seconds": _number(ALARM_TIMEOUT_SECONDS_RANGE),
     "visual_alarm_enabled": _boolean,
     "gaze_tolerance_percent": _number(GAZE_TOLERANCE_PERCENT_RANGE),

@@ -86,7 +86,8 @@ rewrites the file and lists what it repaired. Out of range numbers are clamped t
 
 | Key | Meaning | Default |
 |-----|---------|---------|
-| `minimap_size_as_screen_width_ratio` | Size of the minimap box at launch, as a ratio of the screen width (0.01 to 1) | `0.15` |
+| `minimap_size_as_screen_width_ratio` | Size of the default minimap box, as a ratio of the screen width (0.01 to 1) | `0.15` |
+| `minimap_region` | Minimap box drawn by the user, `[x, y, width, height]` in pixels, or `null` for the default box | `null` |
 | `alarm_timeout_seconds` | Time without looking at the minimap before the alarm goes off (0.5 to 60) | `3.0` |
 | `visual_alarm_enabled` | Whether the minimap flashes red when the alarm goes off | `true` |
 | `gaze_tolerance_percent` | Extra margin around the minimap, as a percentage of the screen width (0 to 100) | `10.0` |

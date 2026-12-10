@@ -79,7 +79,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._start_stop_button = QtWidgets.QPushButton("Start", self)
         self._start_stop_button.clicked.connect(self._onAlarmStartStoppedClicked)
 
-        self._minimap_setup_overlay = MinimapSetupOverlay(settings.minimap_size_as_screen_width_ratio, self)
+        self._minimap_setup_overlay = MinimapSetupOverlay(
+            settings.minimap_size_as_screen_width_ratio, settings.minimap_region, self
+        )
         self._minimap_highlight_overlay = MinimapHighlightOverlay(self)
 
         self._connected_label = QtWidgets.QLabel()
@@ -174,6 +176,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._save_settings_timer.setInterval(500)
         self._save_settings_timer.timeout.connect(self.saveSettings)
 
+        self._minimap_setup_overlay.regionChanged.connect(
+            lambda region: self._updateSettings(minimap_region=region.getRect())
+        )
         self._minimap_tolerance_spinbox.valueChanged.connect(
             lambda value: self._updateSettings(gaze_tolerance_percent=value)
         )
