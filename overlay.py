@@ -64,6 +64,7 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
     regionChanged = QtCore.Signal(QtCore.QRect)
 
     _minimap_region: QtCore.QRect
+    _screen_width: int
     _mouse_pressed: bool = False
     _gaze_tolerance_in_percentage: float = 0.0
 
@@ -94,6 +95,8 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
         primary_screen = QtGui.QGuiApplication.instance().screenAt(QtCore.QPoint(0, 0))
 
         screen_geometry = primary_screen.geometry()
+        # The overlay is not shown yet, so its own width is not the screen's
+        self._screen_width = screen_geometry.width()
 
         overlay_area = QtCore.QRect(QtCore.QPoint(0, 0), screen_geometry.size())
         if saved_region is not None and overlay_area.contains(QtCore.QRect(*saved_region)):
@@ -124,7 +127,7 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
 
         Note: margin can partially account for peripheral vision.
         """
-        margin = int((self._gaze_tolerance_in_percentage/100.0) * self.width() / 2.0)
+        margin = int((self._gaze_tolerance_in_percentage/100.0) * self._screen_width / 2.0)
         minimap_region_with_tolerance = self.getMinimapRegion().marginsAdded(
             QtCore.QMargins(margin, margin, margin, margin)
         )
