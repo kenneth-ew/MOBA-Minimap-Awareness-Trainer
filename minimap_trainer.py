@@ -6,6 +6,7 @@
 # User interface
 from PySide6 import QtWidgets, QtCore, QtMultimedia
 from overlay import MinimapSetupOverlay, MinimapHighlightOverlay
+from audio_output_selector import AudioOutputSelector
 
 # Import Eyeware Beam's SDK
 from eyeware import beam_eye_tracker
@@ -27,6 +28,7 @@ class MainWindow(QtWidgets.QMainWindow):
     _minimap_setup_overlay: MinimapSetupOverlay
     _minimap_highlight_overlay: MinimapHighlightOverlay
     _volume_slider: QtWidgets.QSlider
+    _audio_output_selector: AudioOutputSelector
     _connected_label: QtWidgets.QLabel
     _show_alarm_overlay_check: QtWidgets.QCheckBox
     # Alarm and audio feedback
@@ -88,6 +90,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._volume_slider.setValue(50)
         self._volume_slider.valueChanged.connect(self._onVolumeChanged)
 
+        self._audio_output_selector = AudioOutputSelector(time_box)
+        self._audio_output_selector.deviceSelected.connect(self._onAudioOutputSelected)
+
         self._alarm_time_input = QtWidgets.QDoubleSpinBox(time_box)
         self._alarm_time_input.setMinimum(0.5)
         self._alarm_time_input.setMaximum(60)
@@ -102,8 +107,10 @@ class MainWindow(QtWidgets.QMainWindow):
         time_layout.addWidget(self._alarm_time_input, 0, 1)
         time_layout.addWidget(QtWidgets.QLabel("Volume", time_box), 1, 0)
         time_layout.addWidget(self._volume_slider, 1, 1)
-        time_layout.addWidget(QtWidgets.QLabel("Visual alarm", time_box), 2, 0)
-        time_layout.addWidget(self._show_alarm_overlay_check, 2, 1)
+        time_layout.addWidget(QtWidgets.QLabel("Audio output", time_box), 2, 0)
+        time_layout.addWidget(self._audio_output_selector, 2, 1)
+        time_layout.addWidget(QtWidgets.QLabel("Visual alarm", time_box), 3, 0)
+        time_layout.addWidget(self._show_alarm_overlay_check, 3, 1)
         time_box.setLayout(time_layout)
 
         main_layout: QtWidgets.QVBoxLayout = QtWidgets.QVBoxLayout()
@@ -126,6 +133,9 @@ class MainWindow(QtWidgets.QMainWindow):
         self._media_player.setLoops(-1)
         self._media_player.setSource(QtCore.QUrl.fromLocalFile(os.path.join(MAIN_PATH, "alarm.mp3")))
         self._audio_output.setVolume(0.5)
+        selected_device = self._audio_output_selector.currentDevice()
+        if selected_device is not None:
+            self._onAudioOutputSelected(selected_device)
 
         self._alarm_timer = QtCore.QTimer(self)
         self._alarm_timer.setSingleShot(True)
@@ -208,6 +218,9 @@ class MainWindow(QtWidgets.QMainWindow):
 
     def _onVolumeChanged(self, value: int) -> None:
         self._audio_output.setVolume(value/100)
+
+    def _onAudioOutputSelected(self, device: QtMultimedia.QAudioDevice) -> None:
+        self._audio_output.setDevice(device)
 
     def _restart_timer(self) -> None:
         """
