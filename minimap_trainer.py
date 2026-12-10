@@ -8,11 +8,12 @@ from PySide6 import QtWidgets, QtCore, QtMultimedia
 from overlay import MinimapSetupOverlay, MinimapHighlightOverlay
 
 # Import Eyeware Beam's SDK
-from eyeware.client import TrackerClient
+from eyeware import beam_eye_tracker
 
 # Built-in libs
 import sys
 import os
+from typing import NoReturn
 
 MAIN_PATH = os.path.abspath(os.path.dirname(__file__))
 
@@ -33,14 +34,15 @@ class MainWindow(QtWidgets.QMainWindow):
     _media_player: QtMultimedia.QMediaPlayer
     _audio_output: QtMultimedia.QAudioOutput
     # Eye tracking
-    _tracker: TrackerClient
+    _tracker: beam_eye_tracker.API
     _tracker_polling: QtCore.QTimer
+    _last_tracking_update: beam_eye_tracker.Timestamp
     _gaze_on_minimap: bool = False
 
     # Main state
     _running: bool = False
 
-    def __init__(self) -> None:
+    def __init__(self, tracker: beam_eye_tracker.API) -> None:
         super().__init__()
         self.setWindowTitle("Minimap trainer")
 
@@ -48,7 +50,7 @@ class MainWindow(QtWidgets.QMainWindow):
 
         self._init_user_interface()
         self._init_minimap_alarm()
-        self._init_eye_tracking()
+        self._init_eye_tracking(tracker)
 
     def _init_user_interface(self) -> None:
         """
@@ -129,11 +131,12 @@ class MainWindow(QtWidgets.QMainWindow):
         self._alarm_timer.setSingleShot(True)
         self._alarm_timer.timeout.connect(self._onAlarmTriggered)
 
-    def _init_eye_tracking(self) -> None:
+    def _init_eye_tracking(self, tracker: beam_eye_tracker.API) -> None:
         """
-        Initializes the connection with Eyeware Beam's tracking API
+        Starts polling Eyeware Beam's tracking API
         """
-        self._tracker = TrackerClient()
+        self._tracker = tracker
+        self._last_tracking_update = beam_eye_tracker.NULL_DATA_TIMESTAMP()
         self._tracker_polling = QtCore.QTimer(self)
         self._tracker_polling.timeout.connect(self._updateTrackingData)
         self._tracker_polling.start(33)
@@ -142,14 +145,28 @@ class MainWindow(QtWidgets.QMainWindow):
         """
         Fetch (periodically) tracking data, including gaze on the screen
         """
-        if self._tracker.connected:
+        lost = beam_eye_tracker.TrackingConfidence.LOST_TRACKING
+        receiving = (
+            self._tracker.get_tracking_data_reception_status()
+            == beam_eye_tracker.TrackingDataReceptionStatus.RECEIVING_TRACKING_DATA
+        )
+        if receiving:
             self._connected_label.setText("Connected to eye tracker...")
-            head_pose = self._tracker.get_head_pose_info()
-            if not head_pose.is_lost:
-                screen_gaze = self._tracker.get_screen_gaze_info()
-                if not screen_gaze.is_lost:
+            # A 0 ms timeout polls without blocking. The timestamp is updated in place when new data arrives
+            if not self._tracker.wait_for_new_tracking_state_set(self._last_tracking_update, 0):
+                return
+            user_state = self._tracker.get_latest_tracking_state_set().user_state()
+            user_tracked = (
+                user_state.timestamp_in_seconds != beam_eye_tracker.NULL_DATA_TIMESTAMP()
+                and user_state.head_pose.confidence != lost
+            )
+            if user_tracked:
+                # Unified screen coordinates: the Windows virtual screen, in pixels
+                screen_gaze = user_state.unified_screen_gaze
+                if screen_gaze.confidence != lost:
                     minimap_region = self._minimap_setup_overlay.getMinimapRegionWithGazeTolerance()
-                    gaze_on_minimap = minimap_region.contains(screen_gaze.x, screen_gaze.y)
+                    gaze_point = screen_gaze.point_of_regard
+                    gaze_on_minimap = minimap_region.contains(gaze_point.x, gaze_point.y)
                     if gaze_on_minimap:
                         self._restart_timer()
                 return
@@ -211,8 +228,30 @@ class MainWindow(QtWidgets.QMainWindow):
         self._media_player.play()
 
 
+def create_tracker() -> beam_eye_tracker.API:
+    """
+    Connects to the Beam Eye Tracker app
+    """
+    # The viewport is the area where a game renders. The trainer only reads gaze in screen coordinates,
+    # so it leaves the viewport empty
+    viewport = beam_eye_tracker.ViewportGeometry()
+    viewport.point_00 = beam_eye_tracker.Point(0, 0)
+    viewport.point_11 = beam_eye_tracker.Point(0, 0)
+    return beam_eye_tracker.API("Minimap trainer", viewport)
+
+
+def exit_with_error(message: str) -> NoReturn:
+    # The executable runs without a console, so the error must be shown in a dialog
+    QtWidgets.QMessageBox.critical(None, "Minimap trainer", message)
+    sys.exit(1)
+
+
 if __name__ == "__main__":
     app = QtWidgets.QApplication(sys.argv)
-    window = MainWindow()
+    try:
+        tracker = create_tracker()
+    except RuntimeError as error:
+        exit_with_error("Could not start the Beam eye tracker client:\n{}".format(error))
+    window = MainWindow(tracker)
     window.show()
     sys.exit(app.exec())

@@ -45,14 +45,17 @@ running the following in your command line.
 
      conda create --name minimap_env
      conda activate minimap_env
-     conda install python=3.6 pyinstaller -y
+     conda install python=3.13 pyinstaller -y
      pip install PySide6
 
 ## Requirements
 
-You need to download the Eyeware Beam SDK from the same [website](https://beam.eyeware.tech/developers/)
-and further configure your PYTHONPATH as explained in the [documentation](https://docs.beam.eyeware.tech/getting_started.html).
-Alternative, you can unzip the folder and copy the contents of API/python on the root of this repo.
+You need the Beam Eye Tracker app (2.6.3 or newer) and the Beam Eye Tracker SDK 2.x, both from the same
+[website](https://beam.eyeware.tech/developers/). The SDK's Python bindings support Python 3.8 to 3.14.
+
+Unzip the SDK into `third_party/` (ignored by git), so that this folder exists:
+
+     third_party/beam_eye_tracker_sdk-2.3.0/python/package/eyeware
 
 (_**Note**: access to the Eyeware Beam API is a paid feature_)
 
@@ -61,13 +64,16 @@ Alternative, you can unzip the folder and copy the contents of API/python on the
 To run from the source, in a command line run:
 
      conda activate minimap_env
+     set PYTHONPATH=third_party\beam_eye_tracker_sdk-2.3.0\python\package
      python minimap_trainer.py
+
+`PYTHONPATH` is set for this command line only, so the SDK stays out of your global environment.
 
 ## Create an executable
 
 To create an executable, simply run:
 
-     pyinstaller minimap_trainer.py --noconfirm --noconsole --add-data="alarm.mp3;."
+     pyinstaller minimap_trainer.py --noconfirm --noconsole --paths="third_party/beam_eye_tracker_sdk-2.3.0/python/package" --add-data="alarm.mp3;."
 
 ### Credits
 

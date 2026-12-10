@@ -49,3 +49,5 @@ Thumbs.db
 *.mov
 *.wmv
 
+# Eyeware Beam SDK, downloaded separately (see README)
+third_party/
