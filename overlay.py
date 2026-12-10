@@ -27,8 +27,14 @@ class MinimapHighlightOverlay(QtWidgets.QDialog):
             | QtCore.Qt.WindowStaysOnTopHint
             | QtCore.Qt.FramelessWindowHint
             | QtCore.Qt.X11BypassWindowManagerHint
+            # No taskbar button for the flashing overlay
+            | QtCore.Qt.Tool
+            # Clicks go through the overlay to the game below
+            | QtCore.Qt.WindowTransparentForInput
         )
-        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents)
+        # Showing the overlay must not take the keyboard focus from the game
+        self.setAttribute(QtCore.Qt.WA_ShowWithoutActivating, True)
+        self.setAttribute(QtCore.Qt.WA_TransparentForMouseEvents, True)
         self.setAttribute(QtCore.Qt.WA_TranslucentBackground, True)
         self.setAutoFillBackground(True)
 
