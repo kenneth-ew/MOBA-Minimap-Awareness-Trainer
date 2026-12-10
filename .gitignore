@@ -51,3 +51,7 @@ Thumbs.db
 
 # Eyeware Beam SDK, downloaded separately (see README)
 third_party/
+
+# User settings, created by the app
+settings.json
+settings.json.tmp

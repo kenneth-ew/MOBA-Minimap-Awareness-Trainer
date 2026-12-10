@@ -8,7 +8,6 @@ from PySide6 import QtWidgets, QtGui, QtCore
 # Built-in libraries
 import time
 
-CONST_MINIMAP_SIZE_AS_WIDTH_RATIO: float = 0.15
 INSTRUCTIONS: str = "Select the region where the minimap is. Press ESC when ready."
 
 
@@ -64,7 +63,7 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
     _mouse_pressed: bool = False
     _gaze_tolerance_in_percentage: float = 0.0
 
-    def __init__(self, parent: QtWidgets.QWidget = None) -> None:
+    def __init__(self, minimap_size_as_screen_width_ratio: float, parent: QtWidgets.QWidget = None) -> None:
         super().__init__(parent)
         self.setWindowFlags(
             self.windowFlags()
@@ -84,7 +83,7 @@ class MinimapSetupOverlay(QtWidgets.QDialog):
 
         screen_geometry = primary_screen.geometry()
 
-        minimap_size = int(CONST_MINIMAP_SIZE_AS_WIDTH_RATIO * screen_geometry.width())
+        minimap_size = int(minimap_size_as_screen_width_ratio * screen_geometry.width())
 
         self._minimap_region = QtCore.QRect(
             screen_geometry.width() - minimap_size, screen_geometry.height() - minimap_size, minimap_size, minimap_size

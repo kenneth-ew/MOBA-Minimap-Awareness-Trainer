@@ -4,9 +4,17 @@
 
 
 # User interface
-from PySide6 import QtWidgets, QtCore, QtMultimedia
+from PySide6 import QtWidgets, QtCore, QtGui, QtMultimedia
 from overlay import MinimapSetupOverlay, MinimapHighlightOverlay
 from audio_output_selector import AudioOutputSelector
+from settings import (
+    ALARM_TIMEOUT_SECONDS_RANGE,
+    GAZE_TOLERANCE_PERCENT_RANGE,
+    VOLUME_PERCENT_RANGE,
+    Settings,
+    load_settings,
+    save_settings,
+)
 
 # Import Eyeware Beam's SDK
 from eyeware import beam_eye_tracker
@@ -14,9 +22,10 @@ from eyeware import beam_eye_tracker
 # Built-in libs
 import sys
 import os
-from typing import NoReturn
+from typing import Any, NoReturn
 
 MAIN_PATH = os.path.abspath(os.path.dirname(__file__))
+SETTINGS_PATH = os.path.join(MAIN_PATH, "settings.json")
 
 
 class MainWindow(QtWidgets.QMainWindow):
@@ -40,21 +49,26 @@ class MainWindow(QtWidgets.QMainWindow):
     _tracker_polling: QtCore.QTimer
     _last_tracking_update: beam_eye_tracker.Timestamp
     _gaze_on_minimap: bool = False
+    # Settings, saved shortly after each change
+    _settings: Settings
+    _settings_path: str
+    _save_settings_timer: QtCore.QTimer
 
     # Main state
     _running: bool = False
 
-    def __init__(self, tracker: beam_eye_tracker.API) -> None:
+    def __init__(self, settings: Settings, settings_path: str, tracker: beam_eye_tracker.API) -> None:
         super().__init__()
         self.setWindowTitle("Minimap trainer")
 
         self.setMinimumWidth(400)
 
-        self._init_user_interface()
+        self._init_user_interface(settings)
         self._init_minimap_alarm()
         self._init_eye_tracking(tracker)
+        self._init_settings_saving(settings, settings_path)
 
-    def _init_user_interface(self) -> None:
+    def _init_user_interface(self, settings: Settings) -> None:
         """
         Creates the related widget and user interface
         """
@@ -65,16 +79,15 @@ class MainWindow(QtWidgets.QMainWindow):
         self._start_stop_button = QtWidgets.QPushButton("Start", self)
         self._start_stop_button.clicked.connect(self._onAlarmStartStoppedClicked)
 
-        self._minimap_setup_overlay = MinimapSetupOverlay(self)
+        self._minimap_setup_overlay = MinimapSetupOverlay(settings.minimap_size_as_screen_width_ratio, self)
         self._minimap_highlight_overlay = MinimapHighlightOverlay(self)
 
         self._connected_label = QtWidgets.QLabel()
 
         minimap_settings_box: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Minimap settings", self)
         self._minimap_tolerance_spinbox = QtWidgets.QDoubleSpinBox(minimap_settings_box)
-        self._minimap_tolerance_spinbox.setMinimum(0.0)
-        self._minimap_tolerance_spinbox.setMaximum(100.0)
-        self._minimap_tolerance_spinbox.setValue(10)
+        self._minimap_tolerance_spinbox.setRange(*GAZE_TOLERANCE_PERCENT_RANGE)
+        self._minimap_tolerance_spinbox.setValue(settings.gaze_tolerance_percent)
         self._minimap_tolerance_spinbox.valueChanged.connect(self._onGazeToleranceChanged)
         self._minimap_setup_overlay.setGazeTolerance(self._minimap_tolerance_spinbox.value())
         minimap_settings_layout: QtWidgets.QGridLayout = QtWidgets.QGridLayout()
@@ -85,22 +98,20 @@ class MainWindow(QtWidgets.QMainWindow):
 
         time_box: QtWidgets.QGroupBox = QtWidgets.QGroupBox("Trainer settings", self)
         self._volume_slider = QtWidgets.QSlider(QtCore.Qt.Horizontal, time_box)
-        self._volume_slider.setMinimum(0)
-        self._volume_slider.setMaximum(99)
-        self._volume_slider.setValue(50)
+        self._volume_slider.setRange(*VOLUME_PERCENT_RANGE)
+        self._volume_slider.setValue(settings.volume_percent)
         self._volume_slider.valueChanged.connect(self._onVolumeChanged)
 
-        self._audio_output_selector = AudioOutputSelector(time_box)
+        self._audio_output_selector = AudioOutputSelector(settings.audio_output, time_box)
         self._audio_output_selector.deviceSelected.connect(self._onAudioOutputSelected)
 
         self._alarm_time_input = QtWidgets.QDoubleSpinBox(time_box)
-        self._alarm_time_input.setMinimum(0.5)
-        self._alarm_time_input.setMaximum(60)
+        self._alarm_time_input.setRange(*ALARM_TIMEOUT_SECONDS_RANGE)
         self._alarm_time_input.setSingleStep(0.1)
-        self._alarm_time_input.setValue(3.0)
+        self._alarm_time_input.setValue(settings.alarm_timeout_seconds)
 
         self._show_alarm_overlay_check = QtWidgets.QCheckBox(self)
-        self._show_alarm_overlay_check.setChecked(True)
+        self._show_alarm_overlay_check.setChecked(settings.visual_alarm_enabled)
 
         time_layout: QtWidgets.QGridLayout = QtWidgets.QGridLayout()
         time_layout.addWidget(QtWidgets.QLabel("Alarm timeout (seconds) ", time_box), 0, 0)
@@ -132,7 +143,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._media_player.setAudioOutput(self._audio_output)
         self._media_player.setLoops(-1)
         self._media_player.setSource(QtCore.QUrl.fromLocalFile(os.path.join(MAIN_PATH, "alarm.mp3")))
-        self._audio_output.setVolume(0.5)
+        self._onVolumeChanged(self._volume_slider.value())
         selected_device = self._audio_output_selector.currentDevice()
         if selected_device is not None:
             self._onAudioOutputSelected(selected_device)
@@ -150,6 +161,46 @@ class MainWindow(QtWidgets.QMainWindow):
         self._tracker_polling = QtCore.QTimer(self)
         self._tracker_polling.timeout.connect(self._updateTrackingData)
         self._tracker_polling.start(33)
+
+    def _init_settings_saving(self, settings: Settings, settings_path: str) -> None:
+        """
+        Saves the settings shortly after the user changes any of them
+        """
+        self._settings = settings
+        self._settings_path = settings_path
+        # Waiting for the user to pause avoids writing the file for every step of a slider drag
+        self._save_settings_timer = QtCore.QTimer(self)
+        self._save_settings_timer.setSingleShot(True)
+        self._save_settings_timer.setInterval(500)
+        self._save_settings_timer.timeout.connect(self.saveSettings)
+
+        self._minimap_tolerance_spinbox.valueChanged.connect(
+            lambda value: self._updateSettings(gaze_tolerance_percent=value)
+        )
+        self._alarm_time_input.valueChanged.connect(lambda value: self._updateSettings(alarm_timeout_seconds=value))
+        self._volume_slider.valueChanged.connect(lambda value: self._updateSettings(volume_percent=value))
+        self._audio_output_selector.deviceSelected.connect(
+            lambda device: self._updateSettings(audio_output=device.description())
+        )
+        self._show_alarm_overlay_check.toggled.connect(
+            lambda checked: self._updateSettings(visual_alarm_enabled=checked)
+        )
+
+    def _updateSettings(self, **changes: Any) -> None:
+        self._settings = self._settings._replace(**changes)
+        self._save_settings_timer.start()
+
+    def saveSettings(self) -> None:
+        try:
+            save_settings(self._settings_path, self._settings)
+        except OSError as error:
+            self.statusBar().showMessage("Could not save the settings: {}".format(error.strerror), 10000)
+
+    def closeEvent(self, event: QtGui.QCloseEvent) -> None:
+        if self._save_settings_timer.isActive():
+            self._save_settings_timer.stop()
+            self.saveSettings()
+        super().closeEvent(event)
 
     def _updateTrackingData(self) -> None:
         """
@@ -265,6 +316,17 @@ if __name__ == "__main__":
         tracker = create_tracker()
     except RuntimeError as error:
         exit_with_error("Could not start the Beam eye tracker client:\n{}".format(error))
-    window = MainWindow(tracker)
+    settings, problems = load_settings(SETTINGS_PATH)
+    window = MainWindow(settings, SETTINGS_PATH, tracker)
     window.show()
+    if problems:
+        # Rewriting the file now keeps the same problems from being reported at every launch
+        window.saveSettings()
+        QtWidgets.QMessageBox.warning(
+            window,
+            "Minimap trainer",
+            "Some settings in {} could not be read and were repaired:\n\n{}".format(
+                SETTINGS_PATH, "\n".join(problems)
+            ),
+        )
     sys.exit(app.exec())

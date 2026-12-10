@@ -75,6 +75,26 @@ To create an executable, simply run:
 
      pyinstaller minimap_trainer.py --noconfirm --noconsole --paths="third_party/beam_eye_tracker_sdk-2.3.0/python/package" --add-data="alarm.mp3;."
 
+## Settings
+
+The app saves the settings to `settings.json`, next to `minimap_trainer.py` (or next to `alarm.mp3` in a
+build), shortly after each change. The file is created on first launch and can be edited while the app is
+closed.
+
+If the file has a mistake, the app keeps every setting it can still read, uses the default for the others,
+rewrites the file and lists what it repaired. Out of range numbers are clamped to the nearest limit.
+
+| Key | Meaning | Default |
+|-----|---------|---------|
+| `minimap_size_as_screen_width_ratio` | Size of the minimap box at launch, as a ratio of the screen width (0.01 to 1) | `0.15` |
+| `alarm_timeout_seconds` | Time without looking at the minimap before the alarm goes off (0.5 to 60) | `3.0` |
+| `visual_alarm_enabled` | Whether the minimap flashes red when the alarm goes off | `true` |
+| `gaze_tolerance_percent` | Extra margin around the minimap, as a percentage of the screen width (0 to 100) | `10.0` |
+| `volume_percent` | Alarm volume (0 to 99) | `50` |
+| `audio_output` | Name of the audio device for the alarm, or `""` for the system default | `""` |
+
+The defaults are in `settings.py`.
+
 ### Credits
 
 - Sound effects obtained from https://www.zapsplat.com

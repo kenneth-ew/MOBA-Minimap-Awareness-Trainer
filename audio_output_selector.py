@@ -15,9 +15,20 @@ class AudioOutputSelector(QtWidgets.QComboBox):
     """
     deviceSelected = QtCore.Signal(QtMultimedia.QAudioDevice)
 
-    def __init__(self, parent: QtWidgets.QWidget = None) -> None:
+    def __init__(self, preferred_description: str, parent: QtWidgets.QWidget = None) -> None:
+        """
+        Selects the device with the given description if it is plugged in, else the default device
+        """
         super().__init__(parent)
-        self._refresh(QtMultimedia.QMediaDevices.defaultAudioOutput())
+        preferred = next(
+            (
+                device
+                for device in QtMultimedia.QMediaDevices.audioOutputs()
+                if device.description() == preferred_description
+            ),
+            None,
+        )
+        self._refresh(preferred)
         # activated is only emitted for the user's choices, not when the list is rebuilt
         self.activated.connect(lambda index: self.deviceSelected.emit(self.itemData(index)))
 
