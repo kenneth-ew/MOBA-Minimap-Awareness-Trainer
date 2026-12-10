@@ -7,6 +7,7 @@
 from PySide6 import QtWidgets, QtCore, QtGui, QtMultimedia
 from overlay import MinimapSetupOverlay, MinimapHighlightOverlay
 from audio_output_selector import AudioOutputSelector
+from screen_coordinates import native_to_logical
 from settings import (
     ALARM_TIMEOUT_SECONDS_RANGE,
     GAZE_TOLERANCE_PERCENT_RANGE,
@@ -230,9 +231,12 @@ class MainWindow(QtWidgets.QMainWindow):
                 # Unified screen coordinates: the Windows virtual screen, in pixels
                 screen_gaze = user_state.unified_screen_gaze
                 if screen_gaze.confidence != lost:
+                    # Converted to Qt's coordinates, which differ when the display scaling is not 100%
+                    gaze_point = native_to_logical(screen_gaze.point_of_regard.x, screen_gaze.point_of_regard.y)
                     minimap_region = self._minimap_setup_overlay.getMinimapRegionWithGazeTolerance()
-                    gaze_point = screen_gaze.point_of_regard
-                    gaze_on_minimap = minimap_region.contains(gaze_point.x, gaze_point.y)
+                    gaze_on_minimap = gaze_point is not None and minimap_region.contains(
+                        self._minimap_setup_overlay.mapFromGlobal(gaze_point)
+                    )
                     if gaze_on_minimap:
                         self._restart_timer()
                 return
